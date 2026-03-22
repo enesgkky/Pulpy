@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pulpy</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg: #0d1117;
+            --surface: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --text-dim: #8b949e;
+            --accent: #f97316;
+            --accent-hover: #fb923c;
+            --accent-bg: rgba(249, 115, 22, 0.1);
+            --success: #3fb950;
+            --error: #f85149;
+            --ssr-badge: #a855f7;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--border);
+        }
+        .logo {
+            font-size: 1.4rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .logo span { color: var(--accent); }
+        .logo-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+        }
+        .version {
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            background: var(--surface);
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        /* Progress Bar */
+        .progress-bar {
+            display: flex;
+            align-items: center;
+            padding: 0.8rem 1.5rem;
+            gap: 0.5rem;
+            border-bottom: 1px solid var(--border);
+        }
+        .progress-step {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+        }
+        .progress-step.active { color: var(--accent); font-weight: 600; }
+        .progress-step.done { color: var(--success); }
+        .progress-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--border);
+        }
+        .progress-step.active .progress-dot { background: var(--accent); }
+        .progress-step.done .progress-dot { background: var(--success); }
+        .progress-line {
+            flex: 1; height: 1px;
+            background: var(--border);
+        }
+
+        /* Main Container */
+        .main {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Wizard Steps */
+        .wizard-container {
+            display: flex;
+            width: 500%;
+            height: 100%;
+            transition: transform 0.3s ease;
+        }
+        .wizard-step {
+            width: 20%;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .step-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 0.2rem;
+        }
+        .step-subtitle {
+            font-size: 0.85rem;
+            color: var(--text-dim);
+            margin-bottom: 0.5rem;
+        }
+
+        /* Card Grid */
+        .card-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.8rem;
+        }
+        .card {
+            background: var(--surface);
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            padding: 1rem;
+            cursor: pointer;
+            transition: all 0.15s;
+            position: relative;
+        }
+        .card:hover { border-color: var(--accent); }
+        .card.selected {
+            border-color: var(--accent);
+            background: var(--accent-bg);
+        }
+        .card.disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+        .card-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 0.3rem;
+        }
+        .card-desc {
+            font-size: 0.78rem;
+            color: var(--text-dim);
+            line-height: 1.4;
+        }
+        .card-badge {
+            position: absolute;
+            top: 8px; right: 8px;
+            font-size: 0.65rem;
+            padding: 0.15rem 0.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        .badge-ssr {
+            background: rgba(168, 85, 247, 0.15);
+            color: var(--ssr-badge);
+            border: 1px solid rgba(168, 85, 247, 0.3);
+        }
+        .badge-static {
+            background: rgba(63, 185, 80, 0.1);
+            color: var(--success);
+            border: 1px solid rgba(63, 185, 80, 0.2);
+        }
+        .badge-coming-soon {
+            background: rgba(139, 148, 158, 0.15);
+            color: var(--text-dim);
+            border: 1px solid rgba(139, 148, 158, 0.3);
+            font-size: 0.6rem;
+        }
+
+        /* Multi-select card */
+        .card.toggle .toggle-check {
+            position: absolute;
+            top: 8px; right: 8px;
+            width: 20px; height: 20px;
+            border-radius: 4px;
+            border: 2px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            color: transparent;
+        }
+        .card.toggle.selected .toggle-check {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: white;
+        }
+
+        /* Section */
+        .section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.2rem;
+        }
+        .section-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-dim);
+            margin-bottom: 0.8rem;
+        }
+
+        /* Settings Grid */
+        .settings-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.8rem;
+        }
+        .setting-item {
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+        .setting-item.full-width {
+            grid-column: 1 / -1;
+        }
+        .setting-label {
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+        .setting-input, .path-input {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 0.5rem 0.8rem;
+            color: var(--text);
+            font-size: 0.85rem;
+            outline: none;
+        }
+        .setting-input:focus, .path-input:focus { border-color: var(--accent); }
+        .path-input {
+            font-family: monospace;
+            padding: 0.7rem 1rem;
+            font-size: 0.9rem;
+            border-radius: 8px;
+        }
+        .path-input::placeholder { color: var(--text-dim); }
+
+        .path-row {
+            display: flex;
+            gap: 0.8rem;
+            align-items: center;
+        }
+        .path-row .path-input { flex: 1; }
+
+        /* Buttons */
+        .btn {
+            padding: 0.7rem 1.2rem;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-size: 0.9rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .btn:hover { border-color: var(--accent); color: var(--accent); }
+        .btn-sm {
+            padding: 0.4rem 0.8rem;
+            font-size: 0.8rem;
+            border-radius: 6px;
+        }
+
+        .pack-btn {
+            width: 100%;
+            padding: 0.9rem;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .pack-btn:hover { background: var(--accent-hover); }
+        .pack-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .pack-btn.packing { background: var(--border); }
+
+        .finder-btn {
+            width: 100%;
+            padding: 0.7rem;
+            background: var(--surface);
+            color: var(--accent);
+            border: 1px solid var(--accent);
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: none;
+        }
+        .finder-btn:hover { background: var(--accent-bg); }
+
+        /* Navigation */
+        .nav-bar {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.8rem 1.5rem;
+            border-top: 1px solid var(--border);
+        }
+        .nav-btn {
+            padding: 0.6rem 1.5rem;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-size: 0.9rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+        .nav-btn.primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: white;
+        }
+        .nav-btn.primary:hover { background: var(--accent-hover); }
+        .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        /* Log Output */
+        .log-output {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.8rem 1rem;
+            font-family: monospace;
+            font-size: 0.8rem;
+            line-height: 1.6;
+            min-height: 100px;
+            max-height: 180px;
+            overflow-y: auto;
+            color: var(--text-dim);
+        }
+        .log-output .log-success { color: var(--success); }
+        .log-output .log-error { color: var(--error); }
+        .log-output .log-info { color: var(--accent); }
+
+        /* Status bar */
+        .statusbar {
+            padding: 0.5rem 1.5rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .mode-tag {
+            display: inline-block;
+            font-size: 0.7rem;
+            padding: 0.15rem 0.5rem;
+            border-radius: 6px;
+            font-weight: 600;
+            margin-left: 0.5rem;
+        }
+        .mode-static { background: rgba(63,185,80,0.1); color: var(--success); }
+        .mode-server { background: rgba(168,85,247,0.15); color: var(--ssr-badge); }
+
+        /* Validation Checklist */
+        .validation-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .check-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.6rem 0.8rem;
+            border-radius: 8px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+        }
+        .check-item-left {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .check-icon {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        .check-pass .check-icon {
+            background: rgba(63, 185, 80, 0.15);
+            color: var(--success);
+            border: 1px solid rgba(63, 185, 80, 0.3);
+        }
+        .check-fail .check-icon {
+            background: rgba(248, 81, 73, 0.15);
+            color: var(--error);
+            border: 1px solid rgba(248, 81, 73, 0.3);
+        }
+        .check-label {
+            font-size: 0.85rem;
+        }
+        .check-action-btn {
+            padding: 0.35rem 0.8rem;
+            font-size: 0.78rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--accent);
+            cursor: pointer;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .check-action-btn:hover {
+            border-color: var(--accent);
+            background: var(--accent-bg);
+        }
+        .check-action-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .check-action-btn.running {
+            color: var(--text-dim);
+            border-color: var(--border);
+        }
+
+        /* Window mode cards */
+        .window-mode-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.8rem;
+            margin-bottom: 0.8rem;
+        }
+        .window-mode-card {
+            background: var(--bg);
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            padding: 0.8rem;
+            cursor: pointer;
+            transition: all 0.15s;
+            text-align: center;
+        }
+        .window-mode-card:hover { border-color: var(--accent); }
+        .window-mode-card.selected {
+            border-color: var(--accent);
+            background: var(--accent-bg);
+        }
+        .window-mode-card .mode-name {
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 0.2rem;
+        }
+        .window-mode-card .mode-desc {
+            font-size: 0.72rem;
+            color: var(--text-dim);
+        }
+
+        /* Icon preview */
+        .icon-row {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+        .icon-preview {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            color: var(--text-dim);
+            overflow: hidden;
+        }
+        .icon-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Collapsible advanced section */
+        .advanced-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            cursor: pointer;
+            color: var(--text-dim);
+            font-size: 0.8rem;
+            padding: 0.4rem 0;
+        }
+        .advanced-toggle:hover { color: var(--accent); }
+        .advanced-toggle .arrow {
+            transition: transform 0.2s;
+            font-size: 0.6rem;
+        }
+        .advanced-toggle .arrow.open { transform: rotate(90deg); }
+        .advanced-content {
+            display: none;
+            margin-top: 0.8rem;
+        }
+        .advanced-content.open { display: block; }
+
+        /* Env editor */
+        .env-editor {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .env-row {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .env-row input {
+            flex: 1;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 0.45rem 0.7rem;
+            color: var(--text);
+            font-size: 0.82rem;
+            font-family: monospace;
+            outline: none;
+        }
+        .env-row input:focus { border-color: var(--accent); }
+        .env-row .env-eq {
+            color: var(--text-dim);
+            font-family: monospace;
+            font-weight: 600;
+        }
+        .env-remove-btn {
+            background: none;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--error);
+            cursor: pointer;
+            font-size: 0.75rem;
+            padding: 0.3rem 0.5rem;
+            line-height: 1;
+        }
+        .env-remove-btn:hover { border-color: var(--error); background: rgba(248,81,73,0.1); }
+        .env-add-btn {
+            background: var(--bg);
+            border: 1px dashed var(--border);
+            border-radius: 6px;
+            color: var(--text-dim);
+            cursor: pointer;
+            padding: 0.5rem;
+            font-size: 0.8rem;
+            text-align: center;
+            transition: all 0.15s;
+        }
+        .env-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+        /* History */
+        .history-btn {
+            border-color: var(--border);
+            color: var(--text-dim);
+            font-size: 0.78rem;
+        }
+        .history-btn:hover { color: var(--accent); border-color: var(--accent); }
+        .history-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 100;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        .history-overlay.open { display: flex; }
+        .history-modal {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            max-height: 70vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 1.2rem;
+            border-bottom: 1px solid var(--border);
+        }
+        .history-header h3 {
+            font-size: 1rem;
+            font-weight: 600;
+        }
+        .history-close {
+            background: none;
+            border: none;
+            color: var(--text-dim);
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 0.2rem 0.4rem;
+            border-radius: 4px;
+        }
+        .history-close:hover { color: var(--text); background: var(--bg); }
+        .history-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.6rem;
+        }
+        .history-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.7rem 0.8rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            margin-bottom: 0.4rem;
+            background: var(--bg);
+        }
+        .history-item:hover { border-color: var(--accent); }
+        .history-item-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+            min-width: 0;
+            flex: 1;
+        }
+        .history-item-name {
+            font-size: 0.88rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .history-item-meta {
+            font-size: 0.72rem;
+            color: var(--text-dim);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .history-item-open {
+            padding: 0.3rem 0.7rem;
+            font-size: 0.75rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--accent);
+            cursor: pointer;
+            white-space: nowrap;
+            margin-left: 0.6rem;
+            flex-shrink: 0;
+        }
+        .history-item-open:hover { border-color: var(--accent); background: var(--accent-bg); }
+        .history-empty {
+            text-align: center;
+            color: var(--text-dim);
+            padding: 2rem 1rem;
+            font-size: 0.88rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="logo">
+            <img class="logo-icon" src="icons/icon-128.png" alt="Pulpy" />
+            <span>Pulpy</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+            <button class="btn btn-sm history-btn" onclick="showHistory()">History</button>
+            <div class="version">v0.1.0</div>
+        </div>
+    </div>
+
+    <!-- Progress Bar -->
+    <div class="progress-bar">
+        <div class="progress-step active" id="prog1">
+            <div class="progress-dot"></div>
+            <span>Framework</span>
+        </div>
+        <div class="progress-line"></div>
+        <div class="progress-step" id="prog2">
+            <div class="progress-dot"></div>
+            <span>Bundler</span>
+        </div>
+        <div class="progress-line"></div>
+        <div class="progress-step" id="prog3">
+            <div class="progress-dot"></div>
+            <span>Platforms</span>
+        </div>
+        <div class="progress-line"></div>
+        <div class="progress-step" id="prog4">
+            <div class="progress-dot"></div>
+            <span>Settings</span>
+        </div>
+        <div class="progress-line"></div>
+        <div class="progress-step" id="prog5">
+            <div class="progress-dot"></div>
+            <span>Pack</span>
+        </div>
+    </div>
+
+    <!-- Wizard Content -->
+    <div class="main">
+        <div class="wizard-container" id="wizardContainer">
+
+            <!-- Step 1: Framework -->
+            <div class="wizard-step">
+                <div>
+                    <div class="step-title">Choose Framework</div>
+                    <div class="step-subtitle">Select the framework your app is built with</div>
+                </div>
+                <div class="card-grid" id="frameworkGrid">
+                    <div class="card" data-value="react" onclick="selectFramework(this)">
+                        <div class="card-title">React</div>
+                        <div class="card-desc">Build UIs with components. Supports Vite, Next.js, Webpack.</div>
+                    </div>
+                    <div class="card" data-value="vue" onclick="selectFramework(this)">
+                        <div class="card-title">Vue</div>
+                        <div class="card-desc">Progressive framework. Supports Vite, Nuxt, Webpack.</div>
+                    </div>
+                    <div class="card" data-value="angular" onclick="selectFramework(this)">
+                        <div class="card-title">Angular</div>
+                        <div class="card-desc">Full-featured framework. Angular CLI or Universal.</div>
+                    </div>
+                    <div class="card" data-value="vanilla" onclick="selectFramework(this)">
+                        <div class="card-title">Vanilla</div>
+                        <div class="card-desc">Plain HTML/CSS/JS. No framework needed.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 2: Bundler -->
+            <div class="wizard-step">
+                <div>
+                    <div class="step-title">Choose Bundler</div>
+                    <div class="step-subtitle">Select how your app is built and served</div>
+                </div>
+                <div class="card-grid" id="bundlerGrid"></div>
+            </div>
+
+            <!-- Step 3: Platforms -->
+            <div class="wizard-step">
+                <div>
+                    <div class="step-title">Target Platforms</div>
+                    <div class="step-subtitle">Select one or more platforms to package for</div>
+                </div>
+                <div class="card-grid" id="platformGrid">
+                    <div class="card toggle selected" data-value="macos" onclick="togglePlatform(this)">
+                        <div class="toggle-check">&#10003;</div>
+                        <div class="card-title">macOS</div>
+                        <div class="card-desc">Create .app bundle and .dmg installer</div>
+                    </div>
+                    <div class="card toggle disabled" data-value="windows">
+                        <div class="card-badge badge-coming-soon">Coming Soon</div>
+                        <div class="card-title">Windows</div>
+                        <div class="card-desc">Create .exe installer</div>
+                    </div>
+                    <div class="card toggle disabled" data-value="linux">
+                        <div class="card-badge badge-coming-soon">Coming Soon</div>
+                        <div class="card-title">Linux</div>
+                        <div class="card-desc">Create AppImage or .deb</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 4: Settings -->
+            <div class="wizard-step">
+                <div>
+                    <div class="step-title">Settings</div>
+                    <div class="step-subtitle">
+                        Configure your application
+                        <span class="mode-tag" id="modeTag"></span>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title" id="pathLabel">Build Directory</div>
+                    <div class="path-row">
+                        <input type="text" class="path-input" id="inputPath"
+                               placeholder="/path/to/build" oninput="onPathChange()" />
+                        <button class="btn" onclick="selectFolder()">Browse</button>
+                    </div>
+                </div>
+
+                <div class="section" id="validationSection" style="display: none;">
+                    <div class="section-title">Project Validation</div>
+                    <div class="validation-list" id="validationList"></div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Window Mode</div>
+                    <div class="window-mode-grid">
+                        <div class="window-mode-card selected" data-mode="custom" onclick="selectWindowMode(this)">
+                            <div class="mode-name">Custom Size</div>
+                            <div class="mode-desc">Set width and height</div>
+                        </div>
+                        <div class="window-mode-card" data-mode="fullscreen" onclick="selectWindowMode(this)">
+                            <div class="mode-name">Fullscreen</div>
+                            <div class="mode-desc">Open in fullscreen</div>
+                        </div>
+                    </div>
+                    <div class="settings-grid" id="windowSizeInputs">
+                        <div class="setting-item">
+                            <span class="setting-label">Width</span>
+                            <input type="number" class="setting-input" id="winWidth" value="1200" />
+                        </div>
+                        <div class="setting-item">
+                            <span class="setting-label">Height</span>
+                            <input type="number" class="setting-input" id="winHeight" value="800" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Application</div>
+                    <div class="settings-grid">
+                        <div class="setting-item">
+                            <span class="setting-label">App Name</span>
+                            <input type="text" class="setting-input" id="appName" value="My App" />
+                        </div>
+                        <div class="setting-item">
+                            <span class="setting-label">Version</span>
+                            <input type="text" class="setting-input" id="appVersion" value="1.0.0" />
+                        </div>
+                        <div class="setting-item full-width">
+                            <span class="setting-label">App Icon</span>
+                            <div class="icon-row">
+                                <div class="icon-preview" id="iconPreview">?</div>
+                                <span id="iconPathLabel" style="font-size: 0.8rem; color: var(--text-dim);">No icon selected</span>
+                                <button class="btn btn-sm" onclick="selectIcon()">Browse</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="advanced-toggle" onclick="toggleAdvanced()">
+                    <span class="arrow" id="advArrow">&#9654;</span>
+                    <span>Advanced Settings</span>
+                </div>
+                <div class="advanced-content" id="advancedContent">
+                    <div class="section">
+                        <div class="section-title">Output Directory</div>
+                        <div class="path-row">
+                            <input type="text" class="path-input" id="outputDir"
+                                   placeholder="~/.pulpy/builds/AppName (default)" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Development Kit</div>
+                    <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
+                        <input type="checkbox" id="devKitCheck" onchange="wizardState.devKit = this.checked"
+                               style="width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer;" />
+                        <span style="font-size: 0.85rem;">Enable DevKit (Log Console)</span>
+                    </label>
+                    <p style="font-size: 0.75rem; color: var(--text-dim); margin-top: 0.4rem; line-height: 1.5;">
+                        Adds a Developer menu with a Log Console window. Captures Node.js stdout/stderr and browser console output in real-time. Useful for debugging packaged applications.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Step 5: Environment & Pack -->
+            <div class="wizard-step">
+                <div>
+                    <div class="step-title">Environment & Pack</div>
+                    <div class="step-subtitle">Configure environment variables and start packaging</div>
+                </div>
+
+                <div class="section" id="envSection">
+                    <div class="section-title">Environment Variables (.env)</div>
+                    <div class="env-editor" id="envEditor"></div>
+                    <div class="env-add-btn" onclick="addEnvVar()">+ Add Variable</div>
+                </div>
+
+                <button class="pack-btn" id="packBtn" onclick="startPack()">
+                    Pack Application
+                </button>
+
+                <button class="finder-btn" id="finderBtn" onclick="openInFinder()">
+                    Open in Finder
+                </button>
+
+                <div class="section" id="logSection" style="display: none;">
+                    <div class="section-title">Output</div>
+                    <div class="log-output" id="logOutput"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <div class="nav-bar">
+        <button class="nav-btn" id="backBtn" onclick="goBack()" disabled>Back</button>
+        <button class="nav-btn primary" id="nextBtn" onclick="goNext()" disabled>Next</button>
+    </div>
+
+    <div class="statusbar">
+        <span id="statusText">Ready</span>
+        <span id="platformInfo"></span>
+    </div>
+
+    <!-- History Modal -->
+    <div class="history-overlay" id="historyOverlay" onclick="if(event.target===this)closeHistory()">
+        <div class="history-modal">
+            <div class="history-header">
+                <h3>Build History</h3>
+                <button class="history-close" onclick="closeHistory()">&times;</button>
+            </div>
+            <div class="history-list" id="historyList">
+                <div class="history-empty">Loading...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ====== Wizard State ======
+        var TOTAL_STEPS = 5;
+
+        var wizardState = {
+            step: 0,
+            framework: null,
+            bundler: null,
+            mode: 'static',
+            platforms: ['macos'],
+            validationPassed: true,
+            fullscreen: false,
+            iconPath: '',
+            devKit: false,
+            envVars: [],
+            lastOutputDir: '',
+        };
+
+        var bundlerMap = {
+            react: [
+                { id: 'vite', name: 'Vite', desc: 'Fast dev server & optimized builds', mode: 'static' },
+                { id: 'next-static', name: 'Next.js (Static)', desc: 'Static export with next export', mode: 'static' },
+                { id: 'next-ssr', name: 'Next.js (SSR)', desc: 'Server-side rendering with Node.js', mode: 'ssr' },
+                { id: 'webpack', name: 'Webpack', desc: 'Traditional module bundler', mode: 'static' }
+            ],
+            vue: [
+                { id: 'vite', name: 'Vite', desc: 'Fast dev server & optimized builds', mode: 'static' },
+                { id: 'nuxt-static', name: 'Nuxt (Static)', desc: 'Static site generation', mode: 'static' },
+                { id: 'nuxt-ssr', name: 'Nuxt (SSR)', desc: 'Server-side rendering with Node.js', mode: 'ssr' },
+                { id: 'webpack', name: 'Webpack', desc: 'Traditional module bundler', mode: 'static' }
+            ],
+            angular: [
+                { id: 'angular-cli', name: 'Angular CLI', desc: 'Standard Angular build', mode: 'static' },
+                { id: 'angular-universal', name: 'Angular Universal', desc: 'SSR with Node.js', mode: 'ssr' }
+            ],
+            vanilla: [
+                { id: 'vite', name: 'Vite', desc: 'Fast dev server & optimized builds', mode: 'static' },
+                { id: 'webpack', name: 'Webpack', desc: 'Traditional module bundler', mode: 'static' },
+                { id: 'none', name: 'None', desc: 'Plain HTML/CSS/JS, no build step', mode: 'static' }
+            ]
+        };
+
+        var defaultDirs = {
+            'vite': 'dist', 'next-static': 'out', 'next-ssr': '.next',
+            'nuxt-static': '.output/public', 'nuxt-ssr': '.output',
+            'angular-cli': 'dist', 'angular-universal': 'dist',
+            'tanstack-start': '.output', 'webpack': 'dist', 'none': '.'
+        };
+
+        // ====== Navigation ======
+        function updateProgress() {
+            for (var i = 1; i <= TOTAL_STEPS; i++) {
+                var el = document.getElementById('prog' + i);
+                el.className = 'progress-step';
+                if (i - 1 < wizardState.step) el.classList.add('done');
+                else if (i - 1 === wizardState.step) el.classList.add('active');
+            }
+        }
+
+        function updateNav() {
+            document.getElementById('backBtn').disabled = wizardState.step === 0;
+            var nextBtn = document.getElementById('nextBtn');
+            if (wizardState.step === TOTAL_STEPS - 1) {
+                nextBtn.style.display = 'none';
+            } else {
+                nextBtn.style.display = '';
+                nextBtn.disabled = !canProceed();
+            }
+        }
+
+        function canProceed() {
+            if (wizardState.step === 0) return wizardState.framework !== null;
+            if (wizardState.step === 1) return wizardState.bundler !== null;
+            if (wizardState.step === 2) return wizardState.platforms.length > 0;
+            return true;
+        }
+
+        function goToStep(step) {
+            wizardState.step = step;
+            document.getElementById('wizardContainer').style.transform =
+                'translateX(-' + (step * 20) + '%)';
+            updateProgress();
+            updateNav();
+        }
+
+        function goNext() {
+            if (wizardState.step < TOTAL_STEPS - 1 && canProceed()) {
+                if (wizardState.step === 0) buildBundlerGrid();
+                if (wizardState.step === 1) updateModeTag();
+                if (wizardState.step === 3) loadEnvFile();
+                goToStep(wizardState.step + 1);
+            }
+        }
+
+        function goBack() {
+            if (wizardState.step > 0) goToStep(wizardState.step - 1);
+        }
+
+        // ====== Step 1: Framework ======
+        function selectFramework(card) {
+            document.querySelectorAll('#frameworkGrid .card').forEach(function(c) {
+                c.classList.remove('selected');
+            });
+            card.classList.add('selected');
+            wizardState.framework = card.dataset.value;
+            wizardState.bundler = null;
+            updateNav();
+        }
+
+        // ====== Step 2: Bundler ======
+        function buildBundlerGrid() {
+            var grid = document.getElementById('bundlerGrid');
+            grid.innerHTML = '';
+            var bundlers = bundlerMap[wizardState.framework] || [];
+            bundlers.forEach(function(b) {
+                var card = document.createElement('div');
+                card.className = 'card';
+                card.dataset.value = b.id;
+                card.onclick = function() { selectBundler(this); };
+
+                var badge = '';
+                if (b.mode === 'ssr') {
+                    badge = '<div class="card-badge badge-ssr">SSR</div>';
+                } else {
+                    badge = '<div class="card-badge badge-static">Static</div>';
+                }
+
+                card.innerHTML = badge +
+                    '<div class="card-title">' + b.name + '</div>' +
+                    '<div class="card-desc">' + b.desc + '</div>';
+                grid.appendChild(card);
+            });
+
+            if (wizardState.bundler) {
+                var prev = grid.querySelector('[data-value="' + wizardState.bundler + '"]');
+                if (prev) prev.classList.add('selected');
+                else wizardState.bundler = null;
+            }
+        }
+
+        function isSSRMode() {
+            return wizardState.mode === 'server';
+        }
+
+        function selectBundler(card) {
+            document.querySelectorAll('#bundlerGrid .card').forEach(function(c) {
+                c.classList.remove('selected');
+            });
+            card.classList.add('selected');
+            wizardState.bundler = card.dataset.value;
+
+            var bundlers = bundlerMap[wizardState.framework] || [];
+            var b = bundlers.find(function(x) { return x.id === wizardState.bundler; });
+            wizardState.mode = b && b.mode === 'ssr' ? 'server' : 'static';
+
+            // Update path label and placeholder based on mode
+            if (isSSRMode()) {
+                document.getElementById('pathLabel').textContent = 'Project Directory';
+                document.getElementById('inputPath').placeholder = '/path/to/your/project';
+            } else {
+                document.getElementById('pathLabel').textContent = 'Build Directory';
+                var defDir = defaultDirs[wizardState.bundler] || '.';
+                document.getElementById('inputPath').placeholder = defDir;
+            }
+
+            // Reset validation state
+            wizardState.validationPassed = !isSSRMode();
+            document.getElementById('validationSection').style.display = 'none';
+            document.getElementById('validationList').innerHTML = '';
+            updatePackBtn();
+
+            updateNav();
+        }
+
+        // ====== Step 3: Platforms ======
+        function togglePlatform(card) {
+            if (card.classList.contains('disabled')) return;
+            card.classList.toggle('selected');
+            wizardState.platforms = [];
+            document.querySelectorAll('#platformGrid .card.selected').forEach(function(c) {
+                wizardState.platforms.push(c.dataset.value);
+            });
+            updateNav();
+        }
+
+        // ====== Step 4: Settings ======
+        function updateModeTag() {
+            var tag = document.getElementById('modeTag');
+            if (wizardState.mode === 'server') {
+                tag.textContent = 'SSR Mode';
+                tag.className = 'mode-tag mode-server';
+            } else {
+                tag.textContent = 'Static Mode';
+                tag.className = 'mode-tag mode-static';
+            }
+        }
+
+        function selectWindowMode(card) {
+            document.querySelectorAll('.window-mode-card').forEach(function(c) {
+                c.classList.remove('selected');
+            });
+            card.classList.add('selected');
+            var mode = card.dataset.mode;
+            wizardState.fullscreen = (mode === 'fullscreen');
+            document.getElementById('windowSizeInputs').style.display =
+                wizardState.fullscreen ? 'none' : '';
+        }
+
+        function toggleAdvanced() {
+            var arrow = document.getElementById('advArrow');
+            var content = document.getElementById('advancedContent');
+            arrow.classList.toggle('open');
+            content.classList.toggle('open');
+        }
+
+        async function selectIcon() {
+            var result = await pulpy.dialog.openFile();
+            if (result.path) {
+                wizardState.iconPath = result.path;
+                var filename = result.path.split('/').pop();
+                document.getElementById('iconPathLabel').textContent = filename;
+                document.getElementById('iconPreview').innerHTML =
+                    '<img src="file://' + result.path + '" />';
+            }
+        }
+
+        // ====== Path Change + Metadata Detection ======
+        var logEl = document.getElementById('logOutput');
+        var logSection = document.getElementById('logSection');
+        var packBtn = document.getElementById('packBtn');
+        var finderBtn = document.getElementById('finderBtn');
+        var statusText = document.getElementById('statusText');
+
+        (async function() {
+            try {
+                var info = await pulpy.system.platform();
+                document.getElementById('platformInfo').textContent = info.platform;
+            } catch(e) {}
+        })();
+
+        function log(msg, type) {
+            logSection.style.display = 'block';
+            var line = document.createElement('div');
+            line.textContent = msg;
+            if (type) line.className = 'log-' + type;
+            logEl.appendChild(line);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        async function selectFolder() {
+            var result = await pulpy.dialog.openFolder();
+            if (result.path) {
+                document.getElementById('inputPath').value = result.path;
+                onPathChange();
+            }
+        }
+
+        // ====== SSR Validation + Metadata ======
+        var validationTimer = null;
+
+        function onPathChange() {
+            var path = document.getElementById('inputPath').value.trim();
+            if (!path) {
+                if (isSSRMode()) {
+                    document.getElementById('validationSection').style.display = 'none';
+                    wizardState.validationPassed = false;
+                    updatePackBtn();
+                }
+                return;
+            }
+
+            // Detect metadata from project (for SSR the path is project root)
+            var metaPath = isSSRMode() ? path : path;
+            detectMetadataForPath(metaPath);
+
+            if (!isSSRMode()) return;
+            // Debounce: wait 500ms after user stops typing
+            clearTimeout(validationTimer);
+            validationTimer = setTimeout(function() { runValidation(path); }, 500);
+        }
+
+        async function detectMetadataForPath(path) {
+            try {
+                var meta = await pulpy.pack.detectMetadata(path);
+                if (meta.name) document.getElementById('appName').value = meta.name;
+                if (meta.version) document.getElementById('appVersion').value = meta.version;
+                if (meta.iconPath) {
+                    wizardState.iconPath = meta.iconPath;
+                    var filename = meta.iconPath.split('/').pop();
+                    document.getElementById('iconPathLabel').textContent = filename + ' (detected)';
+                    document.getElementById('iconPreview').innerHTML =
+                        '<img src="file://' + meta.iconPath + '" />';
+                }
+            } catch(e) {}
+        }
+
+        async function runValidation(path) {
+            try {
+                var result = await pulpy.pack.validate(path, wizardState.bundler);
+                renderChecklist(result.checks);
+                wizardState.validationPassed = result.allPassed;
+                document.getElementById('validationSection').style.display = 'block';
+                updatePackBtn();
+            } catch (e) {
+                document.getElementById('validationSection').style.display = 'none';
+                wizardState.validationPassed = false;
+                updatePackBtn();
+            }
+        }
+
+        function renderChecklist(checks) {
+            var list = document.getElementById('validationList');
+            list.innerHTML = '';
+            checks.forEach(function(c) {
+                var item = document.createElement('div');
+                item.className = 'check-item ' + (c.passed ? 'check-pass' : 'check-fail');
+
+                var left = document.createElement('div');
+                left.className = 'check-item-left';
+
+                var icon = document.createElement('div');
+                icon.className = 'check-icon';
+                icon.textContent = c.passed ? '\u2713' : '\u2717';
+                left.appendChild(icon);
+
+                var label = document.createElement('span');
+                label.className = 'check-label';
+                label.textContent = c.label;
+                left.appendChild(label);
+
+                item.appendChild(left);
+
+                if (!c.passed && c.fixAction && c.fixLabel) {
+                    var btn = document.createElement('button');
+                    btn.className = 'check-action-btn';
+                    btn.textContent = c.fixLabel;
+                    btn.onclick = function() { runFixAction(btn, c.fixAction); };
+                    item.appendChild(btn);
+                }
+
+                list.appendChild(item);
+            });
+        }
+
+        async function runFixAction(btn, command) {
+            var path = document.getElementById('inputPath').value.trim();
+            if (!path) return;
+
+            btn.disabled = true;
+            btn.textContent = 'Running...';
+            btn.classList.add('running');
+            statusText.textContent = 'Running ' + command + '...';
+
+            try {
+                await pulpy.pack.runCommand(path, command);
+            } catch (e) {}
+
+            statusText.textContent = 'Ready';
+            await runValidation(path);
+        }
+
+        function updatePackBtn() {
+            if (isSSRMode()) {
+                packBtn.disabled = !wizardState.validationPassed;
+            } else {
+                packBtn.disabled = false;
+            }
+        }
+
+        // ====== Step 5: Env Editor ======
+        async function loadEnvFile() {
+            var path = document.getElementById('inputPath').value.trim();
+            if (!path) {
+                wizardState.envVars = [];
+                renderEnvEditor();
+                return;
+            }
+            try {
+                var metaPath = isSSRMode() ? path : path;
+                var result = await pulpy.pack.detectEnv(metaPath);
+                if (result.found && result.entries.length > 0) {
+                    wizardState.envVars = result.entries.map(function(e) {
+                        return { key: e.key, value: e.value };
+                    });
+                } else {
+                    wizardState.envVars = [];
+                }
+            } catch(e) {
+                wizardState.envVars = [];
+            }
+            renderEnvEditor();
+        }
+
+        function renderEnvEditor() {
+            var editor = document.getElementById('envEditor');
+            editor.innerHTML = '';
+            wizardState.envVars.forEach(function(env, idx) {
+                var row = document.createElement('div');
+                row.className = 'env-row';
+                row.innerHTML =
+                    '<input type="text" value="' + escapeAttr(env.key) + '" placeholder="KEY" onchange="updateEnvKey(' + idx + ', this.value)" />' +
+                    '<span class="env-eq">=</span>' +
+                    '<input type="text" value="' + escapeAttr(env.value) + '" placeholder="value" onchange="updateEnvValue(' + idx + ', this.value)" />' +
+                    '<button class="env-remove-btn" onclick="removeEnvVar(' + idx + ')">&#10005;</button>';
+                editor.appendChild(row);
+            });
+        }
+
+        function escapeAttr(s) {
+            return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        }
+
+        function addEnvVar() {
+            wizardState.envVars.push({ key: '', value: '' });
+            renderEnvEditor();
+        }
+
+        function removeEnvVar(idx) {
+            wizardState.envVars.splice(idx, 1);
+            renderEnvEditor();
+        }
+
+        function updateEnvKey(idx, val) {
+            wizardState.envVars[idx].key = val;
+        }
+
+        function updateEnvValue(idx, val) {
+            wizardState.envVars[idx].value = val;
+        }
+
+        // ====== Pack ======
+        async function startPack() {
+            var inputPath = document.getElementById('inputPath').value.trim();
+            if (!inputPath) {
+                log('Error: Please select a ' + (isSSRMode() ? 'project' : 'build') + ' directory', 'error');
+                return;
+            }
+
+            var exists = await pulpy.fs.exists(inputPath);
+            if (!exists.exists) {
+                log('Error: Directory not found: ' + inputPath, 'error');
+                return;
+            }
+
+            // Build env vars string (pipe-separated key=value)
+            var envStr = wizardState.envVars
+                .filter(function(e) { return e.key.trim() !== ''; })
+                .map(function(e) { return e.key + '=' + e.value; })
+                .join('|');
+
+            var config = {
+                name: document.getElementById('appName').value || 'My App',
+                version: document.getElementById('appVersion').value || '1.0.0',
+                width: parseInt(document.getElementById('winWidth').value) || 1200,
+                height: parseInt(document.getElementById('winHeight').value) || 800,
+                framework: wizardState.framework || 'vanilla',
+                bundler: wizardState.bundler || 'none',
+                mode: wizardState.mode || 'static',
+                platforms: wizardState.platforms.join(','),
+                fullscreen: wizardState.fullscreen ? 'true' : 'false',
+                devKit: wizardState.devKit ? 'true' : 'false',
+                outputDir: document.getElementById('outputDir').value.trim(),
+                iconPath: wizardState.iconPath || '',
+                envVars: envStr
+            };
+
+            logEl.innerHTML = '';
+            packBtn.disabled = true;
+            packBtn.textContent = 'Packing...';
+            packBtn.classList.add('packing');
+            finderBtn.style.display = 'none';
+            statusText.textContent = 'Packaging...';
+
+            log('Starting packaging...', 'info');
+            log('Framework: ' + (wizardState.framework || 'vanilla'), 'info');
+            log('Bundler: ' + (wizardState.bundler || 'none'), 'info');
+            log('Mode: ' + wizardState.mode, 'info');
+            log('Input: ' + inputPath, 'info');
+            log('App: ' + config.name + ' v' + config.version, 'info');
+            log('', null);
+
+            // Register progress handler
+            pulpy.pack.onProgress(function(message, type) {
+                log(message, type);
+            });
+
+            try {
+                var result = await pulpy.pack.run(inputPath, config);
+                if (result.success) {
+                    log('', null);
+                    log('Packaging complete!', 'success');
+                    if (result.appPath) log('.app -> ' + result.appPath, 'success');
+                    if (result.dmgPath) log('.dmg -> ' + result.dmgPath, 'success');
+                    statusText.textContent = 'Done!';
+                    if (result.outputDir) {
+                        wizardState.lastOutputDir = result.outputDir;
+                        finderBtn.style.display = 'block';
+                    }
+                } else {
+                    log('Packaging failed: ' + (result.error || 'Unknown error'), 'error');
+                    statusText.textContent = 'Failed';
+                }
+            } catch (e) {
+                log('Error: ' + e.message, 'error');
+                statusText.textContent = 'Failed';
+            }
+
+            packBtn.disabled = false;
+            packBtn.textContent = 'Pack Application';
+            packBtn.classList.remove('packing');
+        }
+
+        async function openInFinder() {
+            if (wizardState.lastOutputDir) {
+                await pulpy.pack.openInFinder(wizardState.lastOutputDir);
+            }
+        }
+
+        // ====== History ======
+        async function showHistory() {
+            var overlay = document.getElementById('historyOverlay');
+            var list = document.getElementById('historyList');
+            list.innerHTML = '<div class="history-empty">Loading...</div>';
+            overlay.classList.add('open');
+
+            try {
+                var result = await pulpy.pack.getHistory();
+                var entries = result.entries || [];
+
+                if (entries.length === 0) {
+                    list.innerHTML = '<div class="history-empty">No builds found.</div>';
+                    return;
+                }
+
+                list.innerHTML = '';
+                entries.forEach(function(entry) {
+                    var item = document.createElement('div');
+                    item.className = 'history-item';
+                    item.innerHTML =
+                        '<div class="history-item-info">' +
+                            '<div class="history-item-name">' + escapeAttr(entry.name) + '</div>' +
+                            '<div class="history-item-meta">' + escapeAttr(entry.timestamp) + ' &mdash; ' + escapeAttr(entry.buildDir) + '</div>' +
+                        '</div>' +
+                        '<button class="history-item-open" onclick="openHistoryItem(\'' + entry.buildDir.replace(/'/g, "\\'") + '\')">Open</button>';
+                    list.appendChild(item);
+                });
+            } catch (e) {
+                list.innerHTML = '<div class="history-empty">Failed to load history.</div>';
+            }
+        }
+
+        function closeHistory() {
+            document.getElementById('historyOverlay').classList.remove('open');
+        }
+
+        async function openHistoryItem(path) {
+            await pulpy.pack.openInFinder(path);
+        }
+
+        // Init
+        updateProgress();
+        updateNav();
+    </script>
+</body>
+</html>

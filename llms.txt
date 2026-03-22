@@ -1,0 +1,274 @@
+# Pulpy
+
+> Pulpy is a C++17/ObjC++ desktop application packager that turns web apps into native desktop applications using the platform's native WebView. It supports both static SPAs and server-rendered (SSR) apps with an embedded Node.js runtime.
+
+## Project Overview
+
+- Language: C++17 with Objective-C++ (.mm) for macOS
+- Build system: CMake 3.16+ with FetchContent (nlohmann/json v3.11.3)
+- License: Apache 2.0
+- Version: 0.1.0-beta
+- Platform status: macOS fully implemented, Windows/Linux stubs only
+
+## Architecture
+
+Pulpy has two main binaries:
+1. **`pulpy` CLI** — the main tool users interact with (built from `src/cli/main.cpp`)
+2. **Runtime binary** — a standalone .mm file (`src/runtime/runtime.mm`) compiled per-app at packaging time using `clang++`, embedded inside each `.app` bundle
+
+The runtime reads its configuration from Info.plist keys (`PulpyPackMode`, `PulpyWindowWidth`, etc.) and launches a WebView with the Pulpy Bridge injected.
+
+### Two Packaging Modes
+
+- **Static** (`PackMode::Static`): Copies built web assets (HTML/CSS/JS) into `.app/Contents/Resources/` and loads `index.html` via `file://`
+- **Server** (`PackMode::Server`): Copies the project + `node_modules`, embeds a Node.js binary, generates a bootstrap `server.js`, starts Node.js as `NSTask`, polls `127.0.0.1:{port}` until ready, then loads via `http://`
+
+## Directory Structure
+
+```
+CMakeLists.txt                     # Build config, single executable target "pulpy"
+include/pulpy/
+  app.h                            # App class: ui(), dev(), pack(), history()
+  bridge.h                         # Bridge class with module registration
+  config.h                         # AppConfig, Framework/Bundler/PackMode/TargetPlatform enums
+  packager.h                       # Abstract Packager with factory method
+  window.h                         # Abstract Window with factory method
+  version.h.in                     # Version template (CMake configure_file)
+src/
+  cli/
+    main.cpp                       # Entry point, CLI arg parsing, dispatches to App methods
+    wizard.h / wizard.cpp          # Interactive 12-step packaging wizard (stdin-based)
+  core/
+    app.cpp                        # App implementation: ui/dev/pack/history
+    config.cpp                     # Enum conversion helpers, bundler-framework mappings
+    detector.h / detector.cpp      # Project validation & metadata detection (package.json, icons)
+    node_manager.h / node_manager.cpp  # Downloads/caches Node.js v20.11.1 binary
+    utils.h                        # Inline utilities (header-only, no .cpp)
+  bridge/
+    bridge.cpp                     # Bridge message routing + JS injection code (getInjectedJS)
+    native_modules.h / native_modules.mm  # macOS native module implementations
+  platform/
+    macos/
+      macos_window.mm              # NSWindow + WKWebView implementation
+      macos_packager.mm            # .app bundle creation, runtime compilation, .dmg generation
+    windows/
+      windows_window.cpp           # Stub (throws "not implemented")
+      windows_packager.cpp         # Stub
+    linux/
+      linux_window.cpp             # Stub
+      linux_packager.cpp           # Stub
+  runtime/
+    runtime.mm                     # Unified standalone runtime (compiled per-app at pack time)
+assets/icons/                      # Default app icons (16px to 512px PNG)
+examples/hello-world/              # Demo app showcasing Bridge API
+```
+
+## Key Classes and Their Relationships
+
+### `pulpy::App` (include/pulpy/app.h)
+Entry point class. Methods:
+- `ui()` — opens Pulpy desktop UI (a WebView-based GUI)
+- `dev(input_path)` — previews web app in a WebView window
+- `pack(config)` — packages web app using `Packager::create()`
+- `history()` — shows builds from `~/.pulpy/builds/`
+
+### `pulpy::AppConfig` (include/pulpy/config.h)
+Central configuration struct passed through the entire pipeline:
+```cpp
+struct AppConfig {
+    std::string name, version, entry;
+    WindowConfig window;          // title, width, height, resizable
+    Framework framework;          // React, Vue, Angular, Vanilla
+    Bundler bundler;              // Vite, NextStatic, NextSSR, NuxtStatic, NuxtSSR, etc.
+    PackMode mode;                // Static or Server
+    std::vector<TargetPlatform> targets;
+    std::string buildOutputDir, iconPath, outputDir;
+    int serverPort;
+    bool fullscreen, devKitEnabled;
+    std::vector<std::pair<std::string, std::string>> envVars;
+};
+```
+
+### `pulpy::Bridge` (include/pulpy/bridge.h)
+Message routing between JavaScript and native code:
+- `registerModule(name, handler)` — registers a native module (fs, clipboard, etc.)
+- `handleMessage(module, method, params, callbackId, callback)` — routes JS calls to handlers
+- `getInjectedJS()` — returns the JS code that creates the `window.pulpy` API
+
+Communication pattern: JS calls `window.webkit.messageHandlers.pulpy.postMessage({module, method, params, callbackId})` -> native handler processes -> calls `window.__pulpy_resolve(id, result)` back in JS.
+
+### `pulpy::Packager` (include/pulpy/packager.h)
+Abstract base with factory method `Packager::create()`. On macOS, returns `MacOSPackager` which:
+1. Creates `.app/Contents/{MacOS,Resources}` structure
+2. Compiles `runtime.mm` with `clang++` into the app binary
+3. Copies web assets (static) or project files + Node.js binary (server)
+4. Converts PNG icon to .icns via `sips` + `iconutil`
+5. Generates `Info.plist` with Pulpy-specific keys
+6. Creates `.dmg` via `hdiutil`
+
+### `pulpy::Window` (include/pulpy/window.h)
+Abstract base with factory method `Window::create(config)`. On macOS uses NSWindow + WKWebView.
+
+### `pulpy::Wizard` (src/cli/wizard.h)
+12-step interactive CLI wizard:
+1. Framework selection
+2. Bundler selection (filtered by framework)
+3. Target platforms
+4. Build/project directory
+5. Project validation (SSR mode: checks package.json, config, node_modules, build output)
+6. App name & version (auto-detected from package.json)
+7. Window mode (custom size / fullscreen)
+8. Icon path (auto-detected from common locations)
+9. Output directory
+10. .env variables (parse, display, optional edit)
+11. Server port (SSR only)
+12. DevKit toggle
+
+### `pulpy::Detector` (src/core/detector.h)
+- `validateBuildOutput(path, bundler, error)` — checks if build output is valid for given bundler
+- `detectMetadata(project_path)` — reads name/version from package.json, finds icons
+- `validateProjectRoot(root, bundler)` — SSR project validation with fixable checks
+
+### `pulpy::NodeManager` (src/core/node_manager.h)
+Downloads and caches Node.js v20.11.1 to `~/.pulpy/cache/node/`. Platform-aware (darwin-arm64, darwin-x64, linux-arm64, linux-x64, win-x64).
+
+## Bridge Modules (JS API)
+
+The `window.pulpy` object exposed to web apps:
+
+### fs
+- `readFile(path)` -> `{data: string}`
+- `writeFile(path, content)` -> `{success: bool}`
+- `exists(path)` -> `{exists: bool}`
+- `readDir(path)` -> `{entries: string[]}`
+
+Path validation: blocks access to `/etc/`, `/var/`, `/usr/`, `/System/`, `/Library/`
+
+### window
+- `setTitle(title)` -> `{success: bool}`
+- `setSize(width, height)` -> `{success: bool}`
+- `minimize()` -> `{success: bool}`
+- `toggleFullscreen()` -> `{success: bool}`
+
+Handled directly in the ObjC message handler (needs NSWindow reference).
+
+### clipboard
+- `read()` -> `{text: string}`
+- `write(text)` -> `{success: bool}`
+
+Uses `NSPasteboard`.
+
+### notification
+- `send(title, body)` -> `{success: bool}`
+
+Uses `UNUserNotificationCenter`. Requires packaged .app with bundle identifier.
+
+### system
+- `platform()` -> `{platform: "macos"|"windows"|"linux"}`
+- `version()` -> `{version: string}`
+
+### dialog
+- `openFolder()` -> `{path: string}`
+- `openFile()` -> `{path: string}` (filtered to png, ico, icns, jpg, jpeg)
+
+Uses `NSOpenPanel`.
+
+### pack (UI mode only)
+- `run(inputPath, config)` -> `{success, appPath, dmgPath, outputDir}`
+- `validate(projectRoot, bundler)` -> `{allPassed, buildDir, checks[]}`
+- `runCommand(projectRoot, command)` -> `{success}`
+- `detectMetadata(projectRoot)` -> `{name, version, description, iconPath}`
+- `detectEnv(projectRoot)` -> `{found, entries[]}`
+- `getHistory()` -> `{entries[]}`
+- `openInFinder(path)` -> `{success}`
+- `onProgress(handler)` — sets a callback for real-time packaging progress
+
+## Utility Functions (src/core/utils.h)
+
+All inline, header-only:
+- `shellEscape(s)` — wraps in single quotes, escapes embedded quotes
+- `sanitizeBundleId(s)` — alphanumeric + hyphens only
+- `xmlEscape(s)` — escapes &, <, >, "
+- `parseEnvFile(path)` — parses .env files (handles comments, quotes, trimming)
+- `validatePathInSandbox(path, allowed_dirs)` — canonical path prefix check
+- `buildOutputPath(app_name, explicit_dir)` — generates `~/.pulpy/builds/{name}/{name}-DDMMYYYY-HH-MM`
+- `getBuildHistory()` — scans `~/.pulpy/builds/` and returns sorted entries
+
+## Runtime Binary (src/runtime/runtime.mm)
+
+Self-contained ~1000-line ObjC++ file compiled standalone per-app. Contains:
+- Inline bridge (duplicate of bridge.cpp, no library linking needed)
+- Inline native modules (fs, clipboard, notification, system)
+- `RuntimeMessageHandler` — WKScriptMessageHandler for bridge communication
+- `PulpyCORSProxyHandler` — WKURLSchemeHandler for `pulpy-cors://` custom scheme
+- `DevKitLogConsole` — NSWindow-based log viewer (colored, timestamped)
+- `DevKitMessageHandler` — captures console.log/warn/error/info + network from JS
+- `PulpyAppDelegate` — manages window, WebView, Node.js lifecycle
+- Server mode: starts Node.js via NSTask, polls for readiness, loads from localhost
+- Static mode: loads index.html from bundle Resources
+
+## CORS Handling
+
+- **Static mode**: Custom `pulpy-cors://proxy?target=<url>` URL scheme handled by `PulpyCORSProxyHandler` (NSURLSession-based proxy)
+- **Server mode**: `/__pulpy_proxy/<encoded-url>` path handled by Node.js middleware (`__pulpy_proxy.js` injected via `--require`)
+- Both modes: JS fetch/XHR is monkey-patched at injection time to auto-redirect cross-origin requests
+
+## Build System
+
+```bash
+mkdir -p build && cd build && cmake .. && make
+```
+
+CMake config:
+- FetchContent for nlohmann/json v3.11.3
+- `configure_file` generates `include/pulpy/version.h` from `.h.in`
+- macOS: links Cocoa, WebKit, UserNotifications frameworks
+- Windows: requires WebView2 SDK
+- Linux: requires GTK3 + WebKit2GTK-4.0
+
+## Key Design Patterns
+
+- **Factory methods**: `Window::create()`, `Packager::create()` return `std::unique_ptr` of platform-specific implementations
+- **Callback-based bridge**: `BridgeHandler` takes `(method, params, callback)`, callback returns JSON string
+- **Progress streaming**: `ProgressCallback` for packaging status; in UI mode, streams to JS via `s_evaluateJS` function pointer
+- **Self-contained runtime**: runtime.mm duplicates bridge/module code to avoid library dependencies — compiled standalone with `clang++`
+- **Build-time env patching**: for static mode, scans built JS/HTML files and replaces old .env values with user-edited values
+
+## Supported Bundlers and Default Build Directories
+
+| Bundler | Mode | Default Build Dir |
+|---------|------|-------------------|
+| Vite | Static | `dist` |
+| Next.js Static | Static | `out` |
+| Next.js SSR | Server | `.next` |
+| Nuxt Static | Static | `dist` |
+| Nuxt SSR | Server | `.output` |
+| Angular CLI | Static | `dist` |
+| Angular Universal | Server | `dist` |
+| TanStack Start | Server | `.output` |
+| Webpack | Static | `dist` |
+| None | Static | `.` |
+
+## File System Paths
+
+- `~/.pulpy/builds/` — packaged app output (timestamped subdirectories)
+- `~/.pulpy/cache/node/` — cached Node.js binary
+- Build output format: `~/.pulpy/builds/{app-name}/{app-name}-DDMMYYYY-HH-MM/`
+
+## Common Contribution Areas
+
+- **Adding a new platform**: Implement `Window` and `Packager` subclasses in `src/platform/{os}/`, update factory methods
+- **Adding a new bridge module**: Register handler in `registerNativeModules()` (native_modules.mm) AND duplicate in `registerRuntimeModules()` (runtime.mm), add JS API in `getInjectedJS()` (both bridge.cpp and runtime.mm)
+- **Adding a new bundler**: Add enum value to `Bundler`, update `bundlersForFramework()`, `bundlerToMode()`, `defaultBuildDir()`, `bundlerToString()`/`stringToBundler()` in config.cpp, add validation in detector.cpp, add copy logic in macos_packager.mm
+- **Adding a new framework**: Add enum value to `Framework`, update `bundlersForFramework()`, `frameworkToString()`/`stringToFramework()` in config.cpp
+
+## Important Notes for AI Assistants
+
+1. **Dual code paths**: Bridge modules exist in TWO places — `native_modules.mm` (for `pulpy` CLI) and `runtime.mm` (for packaged apps). Changes to bridge modules must be applied to BOTH files.
+2. **runtime.mm is standalone**: It's compiled per-app with `clang++` without linking to the pulpy library. All needed code is inlined.
+3. **No external dependencies at runtime**: The only build dependency is nlohmann/json (fetched by CMake). The runtime binary has zero external deps.
+4. **Platform guards**: macOS-specific files use `#ifdef __APPLE__` / `#endif` wrappers. Windows/Linux files are stubs.
+5. **JSON handling**: native_modules.mm and runtime.mm use hand-rolled `jsonGet()`/`jsonEscape()` helpers instead of nlohmann/json (to keep runtime standalone).
+6. **Shell commands**: `std::system()` is used for compilation (clang++), icon conversion (sips/iconutil), DMG creation (hdiutil), Node.js download (curl), and project builds (npm). All paths are escaped via `shellEscape()`.
+7. **Version**: Managed via CMake `configure_file`. The generated `include/pulpy/version.h` is in `.gitignore`.
+8. **Thread safety**: Packaging in UI mode runs on `dispatch_get_global_queue()`. Progress is streamed back to JS on `dispatch_get_main_queue()`.

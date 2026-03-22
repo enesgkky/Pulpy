@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello Pulpy</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: white;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2rem;
+        }
+        h1 { font-size: 3rem; }
+        .highlight { color: #f97316; }
+        p { font-size: 1.2rem; opacity: 0.8; }
+        .buttons {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            padding: 0.8rem 1.5rem;
+            border: 2px solid #f97316;
+            background: transparent;
+            color: #f97316;
+            font-size: 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        button:hover {
+            background: #f97316;
+            color: white;
+        }
+        #output {
+            background: rgba(255,255,255,0.1);
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            max-width: 600px;
+            width: 90%;
+            min-height: 60px;
+            font-family: monospace;
+            font-size: 0.9rem;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <h1>Hello, <span class="highlight">Pulpy</span>!</h1>
+    <p>Bridge API Demo</p>
+
+    <div class="buttons">
+        <button onclick="testPlatform()">Get Platform</button>
+        <button onclick="testClipboard()">Read Clipboard</button>
+        <button onclick="testWriteClipboard()">Write Clipboard</button>
+        <button onclick="testSetTitle()">Change Title</button>
+        <button onclick="testNotification()">Send Notification</button>
+        <button onclick="testResize()">Resize Window</button>
+    </div>
+
+    <div id="output">Click a button to test the Bridge API...</div>
+
+    <script>
+        const out = document.getElementById('output');
+        function log(msg) { out.textContent = msg; }
+
+        async function testPlatform() {
+            const result = await pulpy.system.platform();
+            log('Platform: ' + result.platform);
+        }
+
+        async function testClipboard() {
+            const result = await pulpy.clipboard.read();
+            log('Clipboard: ' + result.text);
+        }
+
+        async function testWriteClipboard() {
+            await pulpy.clipboard.write('Hello from Pulpy!');
+            log('Wrote "Hello from Pulpy!" to clipboard');
+        }
+
+        async function testSetTitle() {
+            await pulpy.window.setTitle('Pulpy - Title Changed!');
+            log('Window title changed!');
+        }
+
+        async function testNotification() {
+            await pulpy.notification.send('Pulpy', 'Hello from Pulpy Bridge!');
+            log('Notification sent!');
+        }
+
+        async function testResize() {
+            await pulpy.window.setSize(1000, 700);
+            log('Window resized to 1000x700');
+        }
+    </script>
+</body>
+</html>

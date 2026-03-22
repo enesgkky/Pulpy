@@ -1,0 +1,33 @@
+# Build
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Binaries
+*.o
+*.a
+*.dylib
+*.so
+*.dll
+*.exe
+pulpy
+
+# Generated
+include/pulpy/version.h
+
+# Distribution
+dist/
