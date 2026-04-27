@@ -13,6 +13,8 @@
 #include <sstream>
 #include <mach-o/dyld.h>
 #include <dispatch/dispatch.h>
+#include <set>
+#include <mutex>
 
 namespace fs = std::filesystem;
 
@@ -20,6 +22,50 @@ namespace pulpy {
 
 // File-level JS evaluator for progress streaming from background threads
 static std::function<void(const std::string&)> s_evaluateJS;
+
+// Tracks paths explicitly selected by the user via dialog (openFolder/openFile)
+static std::set<std::string> s_userSelectedPaths;
+static std::mutex s_pathsMutex;
+
+static void addUserSelectedPath(const std::string& path) {
+    std::lock_guard<std::mutex> lock(s_pathsMutex);
+    s_userSelectedPaths.insert(path);
+}
+
+// Allowlist-based path validation: only allows paths within the app bundle's
+// Resources directory or within a directory the user explicitly selected via dialog.
+static std::string validateFsPath(const std::string& path) {
+    if (path.empty()) return "";
+    try {
+        std::string normalized = fs::weakly_canonical(fs::path(path)).string();
+
+        // 1) Allow paths inside the app bundle's Resources directory
+        NSString* resourcePath = [[NSBundle mainBundle] resourcePath];
+        if (resourcePath) {
+            std::string resRoot = [resourcePath UTF8String];
+            if (normalized == resRoot ||
+                (normalized.size() > resRoot.size() &&
+                 normalized[resRoot.size()] == '/' &&
+                 normalized.compare(0, resRoot.size(), resRoot) == 0)) {
+                return normalized;
+            }
+        }
+
+        // 2) Allow paths inside user-selected directories
+        {
+            std::lock_guard<std::mutex> lock(s_pathsMutex);
+            for (const auto& allowed : s_userSelectedPaths) {
+                if (normalized == allowed ||
+                    (normalized.size() > allowed.size() &&
+                     normalized[allowed.size()] == '/' &&
+                     normalized.compare(0, allowed.size(), allowed) == 0)) {
+                    return normalized;
+                }
+            }
+        }
+    } catch (...) {}
+    return "";
+}
 
 void setJSEvaluator(std::function<void(const std::string&)> evaluator) {
     s_evaluateJS = evaluator;
@@ -142,30 +188,6 @@ void registerNativeModules(Bridge& bridge) {
     // --- File System Module ---
     bridge.registerModule("fs", [](const std::string& method, const std::string& params,
                                     BridgeCallback callback) {
-        // Sandbox check: resolve path and verify it doesn't escape allowed directories
-        auto validateFsPath = [](const std::string& path) -> std::string {
-            if (path.empty()) return "";
-            try {
-                // For existence-checking, we need the parent dir to exist at minimum
-                fs::path p(path);
-                fs::path parent = p.parent_path();
-                if (parent.empty()) parent = ".";
-                // Normalize and check for path traversal
-                std::string normalized = fs::weakly_canonical(p).string();
-                // Block absolute paths that try to access sensitive system directories
-                if (normalized.find("/etc/") == 0 ||
-                    normalized.find("/var/") == 0 ||
-                    normalized.find("/usr/") == 0 ||
-                    normalized.find("/System/") == 0 ||
-                    normalized.find("/Library/") == 0) {
-                    return "";
-                }
-                return normalized;
-            } catch (...) {
-                return "";
-            }
-        };
-
         if (method == "readFile") {
             std::string path = jsonGet(params, "path");
             std::string safePath = validateFsPath(path);
@@ -323,6 +345,7 @@ void registerNativeModules(Bridge& bridge) {
             if ([panel runModal] == NSModalResponseOK) {
                 NSString* path = [[panel URL] path];
                 std::string pathStr = [path UTF8String];
+                addUserSelectedPath(pathStr);
                 callback("{\"path\": \"" + jsonEscape(pathStr) + "\"}");
             } else {
                 callback("{\"path\": \"\"}");
@@ -342,6 +365,7 @@ void registerNativeModules(Bridge& bridge) {
             if ([panel runModal] == NSModalResponseOK) {
                 NSString* path = [[panel URL] path];
                 std::string pathStr = [path UTF8String];
+                addUserSelectedPath(pathStr);
                 callback("{\"path\": \"" + jsonEscape(pathStr) + "\"}");
             } else {
                 callback("{\"path\": \"\"}");
@@ -408,8 +432,8 @@ void registerNativeModules(Bridge& bridge) {
         }
         else if (method == "detectMetadata") {
             std::string projectRoot = jsonGet(params, "projectRoot");
-            if (projectRoot.empty()) {
-                callback("{\"error\": \"projectRoot is required\"}");
+            if (projectRoot.empty() || validateFsPath(projectRoot).empty()) {
+                callback("{\"error\": \"projectRoot is required or access denied\"}");
                 return;
             }
 
@@ -422,7 +446,7 @@ void registerNativeModules(Bridge& bridge) {
         }
         else if (method == "detectEnv") {
             std::string projectRoot = jsonGet(params, "projectRoot");
-            if (projectRoot.empty()) {
+            if (projectRoot.empty() || validateFsPath(projectRoot).empty()) {
                 callback("{\"found\": false, \"entries\": []}");
                 return;
             }
@@ -460,8 +484,8 @@ void registerNativeModules(Bridge& bridge) {
         }
         else if (method == "openInFinder") {
             std::string path = jsonGet(params, "path");
-            if (path.empty()) {
-                callback("{\"success\": false, \"error\": \"path is required\"}");
+            if (path.empty() || validateFsPath(path).empty()) {
+                callback("{\"success\": false, \"error\": \"path is required or access denied\"}");
                 return;
             }
             NSString* nsPath = [NSString stringWithUTF8String:path.c_str()];
